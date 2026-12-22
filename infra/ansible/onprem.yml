@@ -1,0 +1,32 @@
+---
+- name: Base das VMs on-premises (RHEL)
+  hosts: fluxocaixa_onprem
+  become: true
+  tasks:
+    - name: Instalar sincronismo de horário
+      ansible.builtin.dnf:
+        name: chrony
+        state: present
+
+    - name: Habilitar chronyd
+      ansible.builtin.service:
+        name: chronyd
+        state: started
+        enabled: true
+
+    - name: Exigir chave no SSH
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config.d/00-hardening.conf
+        line: "{{ item }}"
+        create: true
+        mode: "0600"
+      loop:
+        - PasswordAuthentication no
+        - PermitRootLogin no
+      notify: Recarregar sshd
+
+  handlers:
+    - name: Recarregar sshd
+      ansible.builtin.service:
+        name: sshd
+        state: reloaded

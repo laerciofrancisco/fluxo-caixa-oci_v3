@@ -1,0 +1,22 @@
+# Requer o KEDA instalado e o Deployment "consolidador" (não incluído).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: consolidador
+  namespace: fluxo-caixa
+spec:
+  scaleTargetRef:
+    name: consolidador
+  minReplicaCount: 1
+  maxReplicaCount: 6
+  pollingInterval: 15
+  cooldownPeriod: 120
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  triggers:
+    - type: metrics-api
+      metadata:
+        url: "http://queue-metrics.fluxo-caixa.svc.cluster.local/metrics/queue"
+        valueLocation: "visibleMessages"
+        targetValue: "50" # mensagens por réplica; ajuste no teste de carga

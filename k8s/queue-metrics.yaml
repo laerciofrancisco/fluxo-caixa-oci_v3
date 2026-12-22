@@ -1,0 +1,76 @@
+# Substitua os valores entre <> antes de aplicar.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fluxo-caixa
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: queue-metrics
+  namespace: fluxo-caixa
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: queue-metrics
+  namespace: fluxo-caixa
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: queue-metrics}
+  template:
+    metadata:
+      labels: {app: queue-metrics}
+    spec:
+      serviceAccountName: queue-metrics
+      automountServiceAccountToken: true
+      containers:
+        - name: api
+          image: <regiao>.ocir.io/<namespace>/queue-metrics:1.0.0
+          ports:
+            - containerPort: 8080
+          env:
+            - {name: QUEUE_ID, value: "<ocid-da-fila>"}
+            - {name: MESSAGES_ENDPOINT, value: "<messages-endpoint-da-fila>"}
+            - {name: OCI_RESOURCE_PRINCIPAL_VERSION, value: "2.2"}
+            - {name: OCI_RESOURCE_PRINCIPAL_REGION, value: "sa-saopaulo-1"}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 200m, memory: 256Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: queue-metrics
+  namespace: fluxo-caixa
+spec:
+  selector: {app: queue-metrics}
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+# Exige um plugin que aplique NetworkPolicy (com Flannel, instale o Calico).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: queue-metrics-somente-keda
+  namespace: fluxo-caixa
+spec:
+  podSelector:
+    matchLabels: {app: queue-metrics}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: keda}
+      ports:
+        - {protocol: TCP, port: 8080}
